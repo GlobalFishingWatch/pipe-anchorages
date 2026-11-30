@@ -9,15 +9,15 @@ def config():
     return PortVisitsStateTableConfig(table_id=TABLE)
 
 
-def test_the_state_schema_ends_with_the_open_visit_of_the_port_visits_schema():
-    *fields, open_visit = config().schema
+def test_the_state_schema_ends_with_the_open_visits_of_the_port_visits_schema():
+    *fields, open_visits = config().schema
 
     assert [x["name"] for x in fields] == [
         "ssvid", "vessel_id", "as_of_date", "last_state", "last_record", "active_port_record",
     ]
-    assert open_visit["name"] == "open_visit"
-    assert open_visit["type"] == "RECORD"
-    assert "visit_id" in [x["name"] for x in open_visit["fields"]]
+    assert open_visits["name"] == "open_visits"
+    assert open_visits["mode"] == "REPEATED"
+    assert "visit_id" in [x["name"] for x in open_visits["fields"]]
 
 
 def test_the_state_is_partitioned_by_day_on_the_date_it_is_as_of():

@@ -11,6 +11,7 @@ from gfw.common.beam.transforms.bigquery import FakeReadFromBigQuery
 
 from pipe_anchorages.pipelines.port_visits import hooks
 from pipe_anchorages.pipelines.port_visits.main import run
+from pipe_anchorages.pipelines.port_visits.transforms.resume_vessels import ResumeVessel
 
 from .test_main import RUNNER
 from .transforms.factories import at, record
@@ -76,11 +77,7 @@ def state_row(records, end_minutes, as_of, state=None):
     creator = create_events(end_minutes, GAP)
     events, state = creator.walk(records, state)
     events += list(creator.trailing_gap_begin(state))
-    visits = rows_of(events)
-    open_visit = None
-    if visits and visits[-1]["events"][-1]["event_type"] != "PORT_EXIT":
-        open_visit = visits[-1]
-    return state.to_row(as_of, open_visit)
+    return state.to_row(as_of, ResumeVessel.open_visits(rows_of(events)))
 
 
 class CheckWritten(beam.PTransform):
@@ -164,8 +161,8 @@ def test_an_incremental_run_continues_the_open_visit_of_the_previous_one(
 
     visits_write = [w for w in first_writes if w["table"] == VISITS][0]
     assert visits_write["write_disposition"] == beam.io.BigQueryDisposition.WRITE_TRUNCATE
-    assert first_state[0]["open_visit"] == first_visits[0]
-    assert first_state[1]["open_visit"] is None
+    assert first_state[0]["open_visits"] == first_visits
+    assert first_state[1]["open_visits"] == []
 
     # The second one starts from that state: A's visit gets its events, C is carried over.
     monkeypatch.setattr(hooks, "fetch_scalar", lambda *args: 1)

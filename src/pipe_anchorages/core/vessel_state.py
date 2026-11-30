@@ -17,11 +17,8 @@ def to_seconds(value: Any) -> float:
     return value
 
 
-def visit_from_row(visit: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+def visit_from_row(visit: dict[str, Any]) -> dict[str, Any]:
     """Returns an open visit read from the state table, as the pipeline writes visits."""
-    if visit is None:
-        return None
-
     visit = dict(visit)
     for name in ("start_timestamp", "end_timestamp"):
         visit[name] = to_seconds(visit[name])
@@ -104,7 +101,7 @@ class VesselState(NamedTuple):
     def to_row(
         self,
         as_of_date: datetime.date,
-        open_visit: Optional[dict[str, Any]] = None,
+        open_visits: Optional[list[dict[str, Any]]] = None,
     ) -> dict[str, Any]:
         """Returns the row of the state table of the vessel at the end of `as_of_date`.
 
@@ -112,9 +109,9 @@ class VesselState(NamedTuple):
             as_of_date:
                 Last day whose records were walked.
 
-            open_visit:
-                The vessel's visit that is not over, as a row of the port visits table.
-                None if the vessel's last visit has ended, or it has none.
+            open_visits:
+                The vessel's visits that its next run continues, as rows of the port visits
+                table (see `ResumeVessel.open_visits`). Empty if there are none.
         """
         return {
             "ssvid": self.last_record.ssvid,
@@ -123,12 +120,12 @@ class VesselState(NamedTuple):
             "last_state": self.last_state,
             "last_record": record_to_row(self.last_record),
             "active_port_record": record_to_row(self.active_port_record),
-            "open_visit": open_visit,
+            "open_visits": open_visits or [],
         }
 
     @classmethod
-    def from_row(cls, row: dict[str, Any]) -> tuple["VesselState", Optional[dict[str, Any]]]:
-        """Returns the state and the open visit of a row of the state table."""
+    def from_row(cls, row: dict[str, Any]) -> tuple["VesselState", list[dict[str, Any]]]:
+        """Returns the state and the open visits of a row of the state table."""
         ssvid = row["ssvid"]
         vessel_id = row["vessel_id"]
         state = cls(
@@ -136,4 +133,4 @@ class VesselState(NamedTuple):
             last_record=record_from_row(row["last_record"], ssvid, vessel_id),
             active_port_record=record_from_row(row["active_port_record"], ssvid, vessel_id),
         )
-        return state, visit_from_row(row["open_visit"])
+        return state, [visit_from_row(x) for x in row["open_visits"]]

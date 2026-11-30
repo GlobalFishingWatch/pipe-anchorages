@@ -127,22 +127,24 @@ class CreatePortVisits(beam.PTransform):
         dist_nm = math.hypot(dlat, scale * dlon) * 60
         return dist_nm > self.max_interseg_dist_nm
 
-    def resume_events(self, carried: dict) -> list[VisitEvent]:
-        """Returns the events of the `carried` open visit, a row of the output table.
+    def resume_events(self, carried: list[dict]) -> list[VisitEvent]:
+        """Returns the events of the `carried` visits, rows of the output table.
 
-        They are the ones the row keeps (see `prune_events`), without a trailing PORT_GAP_BEGIN:
-        a visit only ends with one when the range ended, and the vessel's next events bring it
-        back if the gap goes on or ends. Pruning keeps what the visit's confidence and
-        visit_id depend on: its first event, and one that is not an entry or an exit.
+        They are the ones the rows keep (see `prune_events`), without a trailing PORT_GAP_BEGIN
+        in the last one: a visit only ends with one when the range ended, and the vessel's next
+        events bring it back if the gap goes on or ends. Pruning keeps what the visit's
+        confidence and visit_id depend on: its first event, and one that is not an entry or an
+        exit.
         """
         events = [
             VisitEvent(
-                ssvid=carried["ssvid"],
-                vessel_id=carried["vessel_id"],
+                ssvid=row["ssvid"],
+                vessel_id=row["vessel_id"],
                 last_timestamp=None,
                 **{**x, "timestamp": s_to_datetime(x["timestamp"])},
             )
-            for x in carried["events"]
+            for row in carried
+            for x in row["events"]
         ]
         if events and events[-1].event_type == "PORT_GAP_BEGIN":
             events.pop()
@@ -151,14 +153,14 @@ class CreatePortVisits(beam.PTransform):
     def create_port_visits(
         self,
         tagged_events: tuple[Any, list[VisitEvent]],
-        carried: Optional[dict] = None,
+        carried: Optional[list[dict]] = None,
     ) -> Iterator[PortVisit]:
         """Yields the visits of one vessel's (grouping id, events) pair.
 
-        `carried` is the vessel's open visit (a row of the output table) that the events
-        continue, when they are the events of a later range than the one that made it. The
-        visits are then the same as when all the events were given at once, and the first one
-        replaces `carried`: it has its visit_id.
+        `carried` are the vessel's visits (rows of the output table) that the events continue,
+        when they are the events of a later range than the one that made them (see
+        `ResumeVessel.open_visits` for which ones). The visits are then the same as when all
+        the events were given at once, and they replace `carried`.
 
         N.B. `evt.event_type in "PORT_ENTRY"` is a substring check, not an equality one;
         it behaves the same for every type in EVENT_TYPES.

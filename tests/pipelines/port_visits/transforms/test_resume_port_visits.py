@@ -7,6 +7,7 @@ from pipe_anchorages.pipelines.port_visits.transforms.create_in_out_events impor
     CreateInOutEvents,
 )
 from pipe_anchorages.pipelines.port_visits.transforms.create_port_visits import CreatePortVisits
+from pipe_anchorages.pipelines.port_visits.transforms.resume_vessels import ResumeVessel
 
 from .factories import at, record
 
@@ -59,7 +60,7 @@ def create_events(end_minutes, min_gap_minutes=60):
 
 
 def rows_of(events, carried=None):
-    """The output table rows of a vessel's events."""
+    """The output table rows of a vessel's events, given the rows that they continue."""
     visits = CreatePortVisits(60.0).create_port_visits((VESSEL, events), carried)
     return [visit_to_msg(x) for x in visits]
 
@@ -81,9 +82,8 @@ def two_ranges(records, split, end_minutes):
     events, state = creator.walk(first)
     table = rows_of(events + list(creator.trailing_gap_begin(state)))
 
-    carried = None
-    if table and table[-1]["events"][-1]["event_type"] != "PORT_EXIT":
-        carried = table.pop()
+    carried = ResumeVessel.open_visits(table)
+    table = table[: len(table) - len(carried)]
 
     creator = create_events(end_minutes)
     events, state = creator.walk(second, state)
@@ -91,9 +91,7 @@ def two_ranges(records, split, end_minutes):
     if events:
         return table + rows_of(events, carried)
 
-    if carried is not None:
-        return table + [carried]
-    return table
+    return table + carried
 
 
 def by_visit_id(rows):
@@ -125,3 +123,40 @@ def test_a_resumed_visit_keeps_its_visit_id():
     resumed = two_ranges(records, len(records) - 1, END_OF_DAY)
 
     assert row["visit_id"] in [x["visit_id"] for x in resumed]
+
+
+def far_visit_records():
+    """A visit at port a1, whose vessel is last seen in the first range at a far port.
+
+    The end of the first range then has a PORT_GAP_BEGIN at the far port, which alone splits
+    the visit; the vessel's next record is at a1 again, which a range over both does not split.
+    """
+    far = dict(port_lat=record(0, **IN_PORT).port_lat + 10.0)
+    return [
+        record(0, **AT_SEA),
+        record(10, **IN_PORT, seg_id="seg-1"),
+        record(20, **IN_PORT, seg_id="seg-2")._replace(**far),
+        record(700, **IN_PORT, seg_id="seg-3", is_possible_gap_end=True),
+    ]
+
+
+def test_a_visit_split_by_the_end_of_a_range_is_joined_again_by_the_next_one():
+    records = far_visit_records()
+    full = one_range(records, END_OF_DAY)
+    resumed = two_ranges(records, 3, END_OF_DAY)
+
+    assert len(full) == 1
+    assert by_visit_id(resumed) == full
+
+
+def test_the_end_of_a_range_that_splits_a_visit_keeps_the_visit_before_as_open():
+    records = far_visit_records()
+    creator = create_events(600)
+    events, state = creator.walk(records[:3])
+    visits = rows_of(events + list(creator.trailing_gap_begin(state)))
+
+    assert [[e["event_type"] for e in v["events"]] for v in visits] == [
+        ["PORT_ENTRY"],
+        ["PORT_GAP_BEGIN"],
+    ]
+    assert ResumeVessel.open_visits(visits) == visits

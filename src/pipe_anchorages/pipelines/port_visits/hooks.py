@@ -141,8 +141,8 @@ def delete_port_visits_hook(
     DECLARE first_end TIMESTAMP DEFAULT (
       SELECT
         MIN(open_visit.end_timestamp)
-      FROM `{state_table}`
-      WHERE as_of_date = '{day}' AND open_visit IS NOT NULL
+      FROM `{state_table}`, UNNEST(open_visits) AS open_visit
+      WHERE as_of_date = '{day}'
     );
 
     DELETE FROM `{port_visits_table}`
@@ -155,8 +155,8 @@ def delete_port_visits_hook(
         OR visit_id IN (
           SELECT
             open_visit.visit_id
-          FROM `{state_table}`
-          WHERE as_of_date = '{day}' AND open_visit IS NOT NULL
+          FROM `{state_table}`, UNNEST(open_visits) AS open_visit
+          WHERE as_of_date = '{day}'
         )
       )
     """

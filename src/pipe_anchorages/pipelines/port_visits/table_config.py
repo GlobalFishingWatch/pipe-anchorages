@@ -53,8 +53,8 @@ class PortVisitsTableConfig(TableConfig):
 STATE_SUMMARY = """\
 State of the port visits pipeline at the end of a day, one row per vessel: where the vessel
 was left by the last record walked (its state, its last record and the last one in port) and
-its visit that is not over yet. An incremental run starts from the rows of the day before its
-date range, instead of reading all the port state transitions again.
+its visits that the next run continues. An incremental run starts from the rows of the day before
+its date range, instead of reading all the port state transitions again.
 """
 
 STATE_CAVEATS = """\
@@ -84,14 +84,14 @@ class PortVisitsStateTableConfig(TableConfig):
     @property
     def schema(self) -> list[dict]:
         """The schema in the file, plus the open visit, which has the port visits' one."""
-        open_visit = {
-            "name": "open_visit",
-            "mode": "NULLABLE",
+        open_visits = {
+            "name": "open_visits",
+            "mode": "REPEATED",
             "type": "RECORD",
-            "description": "Visit of the vessel that is not over, as a row of the port visits.",
+            "description": "Visits of the vessel that its next run continues, as visits rows.",
             "fields": schemas.get_schema("port_visits.json"),
         }
-        return [*schemas.get_schema(self.schema_file), open_visit]
+        return [*schemas.get_schema(self.schema_file), open_visits]
 
     def delete_query(self, start_date: date, end_date: Optional[date] = None) -> str:
         """Returns the query that deletes the rows of the days in [start_date, end_date).

@@ -17,7 +17,7 @@ def test_a_state_survives_the_row_it_is_stored_in():
     active = record(5, port_dist=0.5, speed=0.1, port="a2")
     state = state_of(last, active)
 
-    assert VesselState.from_row(state.to_row(DAY)) == (state, None)
+    assert VesselState.from_row(state.to_row(DAY)) == (state, [])
 
 
 def test_a_record_with_no_anchorage_nearby_is_stored_without_distance():
@@ -44,13 +44,13 @@ def open_visit_row():
     }
 
 
-def test_the_row_has_the_vessel_the_day_and_the_open_visit():
-    open_visit = open_visit_row()
-    row = state_of(record(10, port_dist=1.0, speed=5.0), None).to_row(DAY, open_visit)
+def test_the_row_has_the_vessel_the_day_and_the_open_visits():
+    open_visits = [open_visit_row()]
+    row = state_of(record(10, port_dist=1.0, speed=5.0), None).to_row(DAY, open_visits)
 
     assert (row["ssvid"], row["vessel_id"]) == ("111", "vessel-1")
     assert row["as_of_date"] == "2024-01-02"
-    assert VesselState.from_row(row)[1] == open_visit
+    assert VesselState.from_row(row)[1] == open_visits
 
 
 def test_the_timestamp_of_a_record_keeps_its_microseconds():
@@ -63,18 +63,23 @@ def test_the_timestamp_of_a_record_keeps_its_microseconds():
 
 def test_timestamps_read_back_from_bigquery_as_datetimes_become_seconds_again():
     utc = datetime.UTC
-    row = state_of(record(10, port_dist=1.0, speed=5.0), None).to_row(DAY, open_visit_row())
+    row = state_of(record(10, port_dist=1.0, speed=5.0), None).to_row(DAY, [open_visit_row()])
     row["last_record"]["timestamp"] = datetime.datetime.fromtimestamp(
         row["last_record"]["timestamp"], utc
     )
-    row["open_visit"] = {
-        **row["open_visit"],
-        "start_timestamp": datetime.datetime.fromtimestamp(1.0, utc),
-        "end_timestamp": datetime.datetime.fromtimestamp(3.0, utc),
-        "events": [{"timestamp": datetime.datetime.fromtimestamp(1.0, utc)}, {"timestamp": 3.0}],
-    }
+    row["open_visits"] = [
+        {
+            **row["open_visits"][0],
+            "start_timestamp": datetime.datetime.fromtimestamp(1.0, utc),
+            "end_timestamp": datetime.datetime.fromtimestamp(3.0, utc),
+            "events": [
+                {"timestamp": datetime.datetime.fromtimestamp(1.0, utc)},
+                {"timestamp": 3.0},
+            ],
+        }
+    ]
 
-    state, open_visit = VesselState.from_row(row)
+    state, open_visits = VesselState.from_row(row)
 
     assert state.last_record.timestamp == at(10)
-    assert open_visit == open_visit_row()
+    assert open_visits == [open_visit_row()]
