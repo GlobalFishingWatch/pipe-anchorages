@@ -1,9 +1,10 @@
 import hashlib
 import logging
 import math
-from typing import Any, Iterator
+from typing import Any, Iterator, Optional
 
 import apache_beam as beam
+from pipe_anchorages.core.namedtuples import s_to_datetime
 from pipe_anchorages.core.port_visit import PortVisit
 from pipe_anchorages.core.visit_event import VisitEvent
 
@@ -126,10 +127,38 @@ class CreatePortVisits(beam.PTransform):
         dist_nm = math.hypot(dlat, scale * dlon) * 60
         return dist_nm > self.max_interseg_dist_nm
 
+    def resume_events(self, carried: dict) -> list[VisitEvent]:
+        """Returns the events of the `carried` open visit, a row of the output table.
+
+        They are the ones the row keeps (see `prune_events`), without a trailing PORT_GAP_BEGIN:
+        a visit only ends with one when the range ended, and the vessel's next events bring it
+        back if the gap goes on or ends. Pruning keeps what the visit's confidence and
+        visit_id depend on: its first event, and one that is not an entry or an exit.
+        """
+        events = [
+            VisitEvent(
+                ssvid=carried["ssvid"],
+                vessel_id=carried["vessel_id"],
+                last_timestamp=None,
+                **{**x, "timestamp": s_to_datetime(x["timestamp"])},
+            )
+            for x in carried["events"]
+        ]
+        if events and events[-1].event_type == "PORT_GAP_BEGIN":
+            events.pop()
+        return events
+
     def create_port_visits(
-        self, tagged_events: tuple[Any, list[VisitEvent]]
+        self,
+        tagged_events: tuple[Any, list[VisitEvent]],
+        carried: Optional[dict] = None,
     ) -> Iterator[PortVisit]:
         """Yields the visits of one vessel's (grouping id, events) pair.
+
+        `carried` is the vessel's open visit (a row of the output table) that the events
+        continue, when they are the events of a later range than the one that made it. The
+        visits are then the same as when all the events were given at once, and the first one
+        replaces `carried`: it has its visit_id.
 
         N.B. `evt.event_type in "PORT_ENTRY"` is a substring check, not an equality one;
         it behaves the same for every type in EVENT_TYPES.
@@ -137,6 +166,8 @@ class CreatePortVisits(beam.PTransform):
         grouping_id, events = tagged_events
         if not len(events):
             return
+        if carried is not None:
+            events = self.resume_events(carried) + list(events)
         id_ = events[0].ssvid, events[0].vessel_id
         # Sort events by timestamp, and also so that enter, stop, start,
         # exit are in the correct order.

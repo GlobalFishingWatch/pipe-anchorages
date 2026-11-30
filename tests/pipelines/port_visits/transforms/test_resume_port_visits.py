@@ -1,0 +1,127 @@
+"""Visits built in two ranges, the second one resuming from the first, equal those of one range."""
+
+import pytest
+
+from pipe_anchorages.pipelines.port_visits.transforms.core import visit_to_msg
+from pipe_anchorages.pipelines.port_visits.transforms.create_in_out_events import (
+    CreateInOutEvents,
+)
+from pipe_anchorages.pipelines.port_visits.transforms.create_port_visits import CreatePortVisits
+
+from .factories import at, record
+
+AT_SEA = dict(port_dist=10.0, speed=10.0)
+IN_PORT = dict(port_dist=1.0, speed=5.0)
+STOPPED = dict(port_dist=1.0, speed=0.0)
+
+END_OF_DAY = 24 * 60
+END_OF_LONG_VISIT = 4000
+VESSEL = ("111", "vessel-1")
+
+
+def several_visits():
+    """Three visits, the last one still open at the end, with a gap in port in the second."""
+    return [
+        record(0, **AT_SEA),
+        record(10, **IN_PORT),
+        record(20, **STOPPED),
+        record(30, **IN_PORT),
+        record(40, **AT_SEA),
+        record(100, **IN_PORT),
+        record(110, **STOPPED),
+        record(300, **STOPPED, is_possible_gap_end=True),
+        record(310, **IN_PORT),
+        record(400, **AT_SEA),
+        record(500, **IN_PORT),
+        record(510, **STOPPED),
+        record(520, **IN_PORT),
+    ]
+
+
+def one_long_visit():
+    """A visit of more events than a row keeps, with its stops at each other record."""
+    records = [record(0, **AT_SEA), record(10, **IN_PORT)]
+    for i in range(130):
+        records.append(record(20 + 20 * i, **STOPPED))
+        records.append(record(30 + 20 * i, **IN_PORT))
+    return records
+
+
+def create_events(end_minutes):
+    return CreateInOutEvents(
+        anchorage_entry_dist=3.0,
+        anchorage_exit_dist=4.0,
+        stopped_begin_speed=0.2,
+        stopped_end_speed=0.5,
+        min_gap_minutes=60,
+        end_time=at(end_minutes),
+    )
+
+
+def rows_of(events, carried=None):
+    """The output table rows of a vessel's events."""
+    visits = CreatePortVisits(60.0).create_port_visits((VESSEL, events), carried)
+    return [visit_to_msg(x) for x in visits]
+
+
+def one_range(records, end_minutes):
+    creator = create_events(end_minutes)
+    events, state = creator.walk(records)
+    return rows_of(events + list(creator.trailing_gap_begin(state)))
+
+
+def two_ranges(records, split, end_minutes):
+    """The rows of `records` walked as two ranges, the first one ending at records[split]."""
+    first, second = records[:split], records[split:]
+    first_end_minutes = end_minutes
+    if second:
+        first_end_minutes = (second[0].timestamp - at(0)).total_seconds() / 60
+
+    creator = create_events(first_end_minutes)
+    events, state = creator.walk(first)
+    table = rows_of(events + list(creator.trailing_gap_begin(state)))
+
+    carried = None
+    if table and table[-1]["events"][-1]["event_type"] != "PORT_EXIT":
+        carried = table.pop()
+
+    creator = create_events(end_minutes)
+    events, state = creator.walk(second, state)
+    events += list(creator.trailing_gap_begin(state))
+    if events:
+        return table + rows_of(events, carried)
+
+    if carried is not None:
+        return table + [carried]
+    return table
+
+
+def by_visit_id(rows):
+    return sorted(rows, key=lambda x: x["visit_id"])
+
+
+@pytest.mark.parametrize("split", range(len(several_visits()) + 1))
+def test_visits_of_two_ranges_equal_those_of_one_range(split):
+    records = several_visits()
+
+    assert by_visit_id(two_ranges(records, split, END_OF_DAY)) == by_visit_id(
+        one_range(records, END_OF_DAY)
+    )
+
+
+@pytest.mark.parametrize("split", [1, 2, 3, 50, 99, 100, 150, 200, 250, 261])
+def test_a_visit_of_more_events_than_a_row_keeps_is_resumed_as_when_built_at_once(split):
+    records = one_long_visit()
+    rows = one_range(records, END_OF_LONG_VISIT)
+
+    assert len(rows) == 1
+    assert len(rows[0]["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS
+    assert by_visit_id(two_ranges(records, split, END_OF_LONG_VISIT)) == rows
+
+
+def test_a_resumed_visit_keeps_its_visit_id():
+    records = several_visits()
+    row = by_visit_id(one_range(records, END_OF_DAY))[-1]
+    resumed = two_ranges(records, len(records) - 1, END_OF_DAY)
+
+    assert row["visit_id"] in [x["visit_id"] for x in resumed]
