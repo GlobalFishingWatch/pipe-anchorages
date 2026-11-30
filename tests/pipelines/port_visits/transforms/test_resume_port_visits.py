@@ -47,13 +47,13 @@ def one_long_visit():
     return records
 
 
-def create_events(end_minutes):
+def create_events(end_minutes, min_gap_minutes=60):
     return CreateInOutEvents(
         anchorage_entry_dist=3.0,
         anchorage_exit_dist=4.0,
         stopped_begin_speed=0.2,
         stopped_end_speed=0.5,
-        min_gap_minutes=60,
+        min_gap_minutes=min_gap_minutes,
         end_time=at(end_minutes),
     )
 
@@ -64,8 +64,8 @@ def rows_of(events, carried=None):
     return [visit_to_msg(x) for x in visits]
 
 
-def one_range(records, end_minutes):
-    creator = create_events(end_minutes)
+def one_range(records, end_minutes, min_gap_minutes=60):
+    creator = create_events(end_minutes, min_gap_minutes)
     events, state = creator.walk(records)
     return rows_of(events + list(creator.trailing_gap_begin(state)))
 

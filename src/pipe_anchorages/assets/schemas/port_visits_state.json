@@ -1,0 +1,162 @@
+[
+    {
+        "name": "ssvid",
+        "mode": "NULLABLE",
+        "type": "STRING",
+        "description": "`ssvid` of the vessel"
+    },
+    {
+        "name": "vessel_id",
+        "mode": "NULLABLE",
+        "type": "STRING",
+        "description": "`vessel_id` of the vessel"
+    },
+    {
+        "name": "as_of_date",
+        "mode": "NULLABLE",
+        "type": "DATE",
+        "description": "Last day whose port state transitions were walked to build this row"
+    },
+    {
+        "name": "last_state",
+        "mode": "NULLABLE",
+        "type": "STRING",
+        "description": "State of the vessel at `last_record`: AT_SEA, IN_PORT or STOPPED"
+    },
+    {
+        "name": "last_record",
+        "mode": "NULLABLE",
+        "type": "RECORD",
+        "description": "Last record of the vessel, the one its state is as of",
+        "fields": [
+            {
+                "name": "seg_id",
+                "mode": "NULLABLE",
+                "type": "STRING",
+                "description": "Segment of the record"
+            },
+            {
+                "name": "timestamp",
+                "mode": "NULLABLE",
+                "type": "TIMESTAMP",
+                "description": "Timestamp of the record"
+            },
+            {
+                "name": "lat",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Latitude of the vessel"
+            },
+            {
+                "name": "lon",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Longitude of the vessel"
+            },
+            {
+                "name": "speed",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Speed of the vessel, in knots"
+            },
+            {
+                "name": "is_possible_gap_end",
+                "mode": "NULLABLE",
+                "type": "BOOLEAN",
+                "description": "Whether the record can end a gap"
+            },
+            {
+                "name": "port_s2id",
+                "mode": "NULLABLE",
+                "type": "STRING",
+                "description": "Nearest anchorage"
+            },
+            {
+                "name": "port_dist",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Distance to the nearest anchorage, in km. NULL when there is none nearby"
+            },
+            {
+                "name": "port_lon",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Longitude of the nearest anchorage"
+            },
+            {
+                "name": "port_lat",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Latitude of the nearest anchorage"
+            }
+        ]
+    },
+    {
+        "name": "active_port_record",
+        "mode": "NULLABLE",
+        "type": "RECORD",
+        "description": "Last record at which the vessel was in port, which locates its events. NULL if it never was",
+        "fields": [
+            {
+                "name": "seg_id",
+                "mode": "NULLABLE",
+                "type": "STRING",
+                "description": "Segment of the record"
+            },
+            {
+                "name": "timestamp",
+                "mode": "NULLABLE",
+                "type": "TIMESTAMP",
+                "description": "Timestamp of the record"
+            },
+            {
+                "name": "lat",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Latitude of the vessel"
+            },
+            {
+                "name": "lon",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Longitude of the vessel"
+            },
+            {
+                "name": "speed",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Speed of the vessel, in knots"
+            },
+            {
+                "name": "is_possible_gap_end",
+                "mode": "NULLABLE",
+                "type": "BOOLEAN",
+                "description": "Whether the record can end a gap"
+            },
+            {
+                "name": "port_s2id",
+                "mode": "NULLABLE",
+                "type": "STRING",
+                "description": "Nearest anchorage"
+            },
+            {
+                "name": "port_dist",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Distance to the nearest anchorage, in km. NULL when there is none nearby"
+            },
+            {
+                "name": "port_lon",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Longitude of the nearest anchorage"
+            },
+            {
+                "name": "port_lat",
+                "mode": "NULLABLE",
+                "type": "FLOAT",
+                "description": "Latitude of the nearest anchorage"
+            }
+        ]
+    }
+]
