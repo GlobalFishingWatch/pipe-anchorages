@@ -13,7 +13,8 @@ def test_the_state_schema_ends_with_the_open_visits_of_the_port_visits_schema():
     *fields, open_visits = config().schema
 
     assert [x["name"] for x in fields] == [
-        "ssvid", "vessel_id", "as_of_date", "last_state", "last_record", "active_port_record",
+        "ssvid", "vessel_id", "as_of_date", "last_state", "last_timestamp", "last_seg_id",
+        "active_port_s2id", "active_port_lat", "active_port_lon",
     ]
     assert open_visits["name"] == "open_visits"
     assert open_visits["mode"] == "REPEATED"

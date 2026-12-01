@@ -5,7 +5,7 @@ from typing import Any, Iterable, Iterator, Optional
 
 import apache_beam as beam
 from pipe_anchorages import common as cmn
-from pipe_anchorages.core.vessel_state import VesselState
+from pipe_anchorages.core.vessel_state import PortLocation, VesselState
 from pipe_anchorages.core.visit_event import VisitEvent
 from pipe_anchorages.transforms.in_out_events import InOutEventsBase
 from pipe_anchorages.core.visit_location_record import VisitLocationRecord
@@ -131,17 +131,16 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
             last record (the given one if there are no records).
         """
         records = self._one_record_per_instant(records)
-        rcd = None
         last_state = None
         active_port_rcd = None
         last_timestamp = None
         if state is not None:
-            rcd = state.last_record
             last_state = state.last_state
-            active_port_rcd = state.active_port_record
-            last_timestamp = rcd.timestamp
+            active_port_rcd = state.active_port
+            last_timestamp = state.last_timestamp
 
         events = []
+        rcd = None
         for rcd in records:
             is_in_port = self._is_in_port(last_state, rcd.port_dist)
             active_port_rcd = rcd if is_in_port else active_port_rcd
@@ -166,10 +165,15 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
             last_state = new_state
 
         if rcd is None:
-            return events, None
+            return events, state
 
         return events, VesselState(
-            last_state=last_state, last_record=rcd, active_port_record=active_port_rcd
+            last_state=last_state,
+            ssvid=rcd.ssvid,
+            vessel_id=rcd.vessel_id,
+            last_timestamp=rcd.timestamp,
+            last_seg_id=rcd.seg_id,
+            active_port=PortLocation.of(active_port_rcd),
         )
 
     def trailing_gap_begin(self, state: Optional[VesselState]) -> Iterator[VisitEvent]:
@@ -182,14 +186,19 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
         """
         if state is None:
             return
-        last_timestamp = state.last_record.timestamp
         if (
             # Trigger gap ends for gaps that started but we haven't reached their end
             state.last_state in self.in_port_states
-            and self.last_possible_timestamp - last_timestamp >= self.min_gap
+            and self.last_possible_timestamp - state.last_timestamp >= self.min_gap
         ):
-            psuedo_rcd = state.last_record._replace(timestamp=self.last_possible_timestamp)
-            yield from self._yield_gap_beg(psuedo_rcd, last_timestamp, state.active_port_record)
+            psuedo_rcd = PseudoRcd(
+                location=cmn.LatLon(None, None),
+                timestamp=self.last_possible_timestamp,
+                ssvid=state.ssvid,
+                vessel_id=state.vessel_id,
+                seg_id=state.last_seg_id,
+            )
+            yield from self._yield_gap_beg(psuedo_rcd, state.last_timestamp, state.active_port)
 
     def _create_in_out_events(
         self, records: Iterable[VisitLocationRecord]

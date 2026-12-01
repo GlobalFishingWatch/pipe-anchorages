@@ -1,10 +1,7 @@
 import datetime
-import math
 from typing import Any, NamedTuple, Optional
 
-from pipe_anchorages.common import LatLon
 from pipe_anchorages.core.namedtuples import _datetime_to_s
-from pipe_anchorages.core.visit_location_record import VisitLocationRecord
 
 
 def to_seconds(value: Any) -> float:
@@ -26,77 +23,58 @@ def visit_from_row(visit: dict[str, Any]) -> dict[str, Any]:
     return visit
 
 
-def record_to_row(record: Optional[VisitLocationRecord]) -> Optional[dict[str, Any]]:
-    """Converts a record into a row of the state table (None stays None).
+class PortLocation(NamedTuple):
+    """The anchorage that locates a vessel's events.
 
-    An infinite port_dist (no anchorage nearby, see VisitLocationRecord.from_msg) is stored as
-    NULL, as BigQuery has no infinity in JSON.
+    Its fields are named as the ones of a VisitLocationRecord, so that the events can be built
+    from either.
     """
-    if record is None:
-        return None
 
-    port_dist = record.port_dist
-    if port_dist is not None and math.isinf(port_dist):
-        port_dist = None
+    port_s2id: Optional[str]
+    port_lat: Optional[float]
+    port_lon: Optional[float]
 
-    return {
-        "seg_id": record.seg_id,
-        "timestamp": _datetime_to_s(record.timestamp),
-        "lat": record.location.lat,
-        "lon": record.location.lon,
-        "speed": record.speed,
-        "is_possible_gap_end": record.is_possible_gap_end,
-        "port_s2id": record.port_s2id,
-        "port_dist": port_dist,
-        "port_lon": record.port_lon,
-        "port_lat": record.port_lat,
-    }
-
-
-def record_from_row(
-    row: Optional[dict[str, Any]], ssvid: str, vessel_id: str
-) -> Optional[VisitLocationRecord]:
-    """Converts a row of the state table back into a record of the vessel (None stays None)."""
-    if row is None:
-        return None
-
-    port_dist = row["port_dist"]
-    if port_dist is None:
-        port_dist = math.inf
-
-    return VisitLocationRecord(
-        ssvid=ssvid,
-        vessel_id=vessel_id,
-        seg_id=row["seg_id"],
-        timestamp=datetime.datetime.fromtimestamp(to_seconds(row["timestamp"]), datetime.UTC),
-        location=LatLon(row["lat"], row["lon"]),
-        speed=row["speed"],
-        is_possible_gap_end=row["is_possible_gap_end"],
-        port_s2id=row["port_s2id"],
-        port_dist=port_dist,
-        port_lon=row["port_lon"],
-        port_lat=row["port_lat"],
-    )
+    @classmethod
+    def of(cls, record: Any) -> Optional["PortLocation"]:
+        """Returns the anchorage of a record, or None if there is no record."""
+        if record is None:
+            return None
+        return cls(record.port_s2id, record.port_lat, record.port_lon)
 
 
 class VesselState(NamedTuple):
     """Where CreateInOutEvents left a vessel, to resume its walk from there.
 
+    It has only what the walk reads from the records before: the state of the vessel, the
+    time and segment of its last record (the end of the range has a gap begin made from them),
+    and the last anchorage it was in port at, which locates its events.
+
     Attributes:
         last_state:
-            IN_PORT, AT_SEA or STOPPED, as of `last_record`.
+            IN_PORT, AT_SEA or STOPPED, as of the last record.
 
-        last_record:
-            The vessel's last record. Its timestamp is the last timestamp.
+        ssvid:
+            The vessel's ssvid.
 
-        active_port_record:
-            The last record at which the vessel was in port, which locates its events.
-            None if it never was.
+        vessel_id:
+            The vessel's vessel_id.
+
+        last_timestamp:
+            Timestamp of the vessel's last record.
+
+        last_seg_id:
+            Segment of the vessel's last record.
+
+        active_port:
+            The last anchorage at which the vessel was in port. None if it never was.
     """
 
     last_state: str
-    last_record: VisitLocationRecord
-    active_port_record: Optional[VisitLocationRecord]
+    ssvid: str
+    vessel_id: str
+    last_timestamp: datetime.datetime
+    last_seg_id: str
+    active_port: Optional[PortLocation]
 
     def to_row(
         self,
@@ -113,24 +91,36 @@ class VesselState(NamedTuple):
                 The vessel's visits that its next run continues, as rows of the port visits
                 table (see `ResumeVessel.open_visits`). Empty if there are none.
         """
+        port = self.active_port or PortLocation(None, None, None)
         return {
-            "ssvid": self.last_record.ssvid,
-            "vessel_id": self.last_record.vessel_id,
+            "ssvid": self.ssvid,
+            "vessel_id": self.vessel_id,
             "as_of_date": as_of_date.isoformat(),
             "last_state": self.last_state,
-            "last_record": record_to_row(self.last_record),
-            "active_port_record": record_to_row(self.active_port_record),
+            "last_timestamp": _datetime_to_s(self.last_timestamp),
+            "last_seg_id": self.last_seg_id,
+            "active_port_s2id": port.port_s2id,
+            "active_port_lat": port.port_lat,
+            "active_port_lon": port.port_lon,
             "open_visits": open_visits or [],
         }
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> tuple["VesselState", list[dict[str, Any]]]:
         """Returns the state and the open visits of a row of the state table."""
-        ssvid = row["ssvid"]
-        vessel_id = row["vessel_id"]
+        active_port = None
+        if row["active_port_s2id"] is not None:
+            active_port = PortLocation(
+                row["active_port_s2id"], row["active_port_lat"], row["active_port_lon"]
+            )
         state = cls(
             last_state=row["last_state"],
-            last_record=record_from_row(row["last_record"], ssvid, vessel_id),
-            active_port_record=record_from_row(row["active_port_record"], ssvid, vessel_id),
+            ssvid=row["ssvid"],
+            vessel_id=row["vessel_id"],
+            last_timestamp=datetime.datetime.fromtimestamp(
+                to_seconds(row["last_timestamp"]), datetime.UTC
+            ),
+            last_seg_id=row["last_seg_id"],
+            active_port=active_port,
         )
         return state, [visit_from_row(x) for x in row["open_visits"]]
