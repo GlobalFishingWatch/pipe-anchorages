@@ -100,7 +100,9 @@ class ResumeVessel(beam.DoFn):
             state, carried = VesselState.from_row(state_rows[0])
 
         events, state = self.in_out_events.walk(records, state)
-        events += list(self.in_out_events.trailing_gap_begin(state))
+        if state is not None:
+            events += list(self.in_out_events.trailing_gap_begin(state))
+
         visits = [
             visit_to_msg(x) for x in self.port_visits.create_port_visits((key, events), carried)
         ]

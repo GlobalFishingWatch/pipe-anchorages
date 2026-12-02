@@ -100,7 +100,10 @@ def two_ranges(records, split, end_minutes):
 
     creator = create_events(first_end_minutes)
     events, state = creator.walk(first)
-    table = rows_of(events + list(creator.trailing_gap_begin(state)))
+    if state is not None:
+        events += list(creator.trailing_gap_begin(state))
+
+    table = rows_of(events)
 
     carried = ResumeVessel.open_visits(table)
     table = table[: len(table) - len(carried)]

@@ -180,7 +180,7 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
             active_port=active_port,
         )
 
-    def trailing_gap_begin(self, state: Optional[VesselState]) -> Iterator[VisitEvent]:
+    def trailing_gap_begin(self, state: VesselState) -> Iterator[VisitEvent]:
         """Yields the PORT_GAP_BEGIN of a vessel still in port at the end of the range.
 
         It is yielded when the vessel has no record for at least `min_gap_minutes` before the
@@ -188,8 +188,6 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
         of the vessel (if any) bring the same event again, at the same time, from their
         PORT_GAP_END, so whoever resumes from `state` must drop this one.
         """
-        if state is None:
-            return
         if (
             # Trigger gap ends for gaps that started but we haven't reached their end
             state.last_state in self.in_port_states
@@ -210,7 +208,8 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
         """Yields the events of one vessel's records (see the class docstring)."""
         events, state = self.walk(records)
         yield from events
-        yield from self.trailing_gap_begin(state)
+        if state is not None:
+            yield from self.trailing_gap_begin(state)
 
     def create_in_out_events(
         self, grouped_records: tuple[Any, Iterable[VisitLocationRecord]]
