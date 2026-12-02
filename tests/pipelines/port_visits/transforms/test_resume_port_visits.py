@@ -48,6 +48,20 @@ def one_long_visit():
     return records
 
 
+def one_drifting_visit():
+    """A visit of more events than a row keeps, whose anchorage moves along it.
+
+    Each record is on its own segment and 3 nm from the previous one, so the visit is never
+    split, but its first and last events are over 300 nm apart.
+    """
+    records = [record(0, **AT_SEA), record(10, **IN_PORT)]
+    for i in range(130):
+        lat = record(0, **IN_PORT).port_lat + 0.05 * i
+        records.append(record(20 + 20 * i, **STOPPED, seg_id=f"seg-{i}")._replace(port_lat=lat))
+        records.append(record(30 + 20 * i, **IN_PORT, seg_id=f"seg-{i}")._replace(port_lat=lat))
+    return records
+
+
 def create_events(end_minutes, min_gap_minutes=60):
     return CreateInOutEvents(
         anchorage_entry_dist=3.0,
@@ -190,3 +204,14 @@ def test_the_visits_written_have_the_events_that_a_run_without_state_gives():
 
     assert len(state_row["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS + 1
     assert ResumeVessel.for_output(state_row) == table_row
+
+
+@pytest.mark.parametrize("split", [210, 250, 261])
+def test_a_visit_pruned_in_the_row_is_not_split_where_the_pruning_joined_its_events(split):
+    # The row keeps the first and last 100 events, which are far apart on different segments:
+    # the events between them are what kept every step of the visit short.
+    records = one_drifting_visit()
+    rows = one_range(records, END_OF_LONG_VISIT)
+
+    assert len(rows) == 1
+    assert by_visit_id(two_ranges(records, split, END_OF_LONG_VISIT)) == rows

@@ -147,8 +147,8 @@ class CreatePortVisits(beam.PTransform):
         dist_nm = math.hypot(dlat, scale * dlon) * 60
         return dist_nm > self.max_interseg_dist_nm
 
-    def resume_events(self, carried: list[dict]) -> list[VisitEvent]:
-        """Returns the events of the `carried` visits, rows of the output table.
+    def resume_events(self, carried: list[dict]) -> list[list[VisitEvent]]:
+        """Returns the events of each of the `carried` visits, rows of the output table.
 
         They are the ones the rows keep (see `prune_events`), without a trailing PORT_GAP_BEGIN
         in the last one: a visit only ends with one when the range ended, and the vessel's next
@@ -156,19 +156,33 @@ class CreatePortVisits(beam.PTransform):
         confidence and visit_id depend on: its first event, and one that is not an entry or an
         exit.
         """
-        events = [
-            VisitEvent(
-                ssvid=row["ssvid"],
-                vessel_id=row["vessel_id"],
-                last_timestamp=None,
-                **{**x, "timestamp": s_to_datetime(x["timestamp"])},
-            )
+        blocks = [
+            [
+                VisitEvent(
+                    ssvid=row["ssvid"],
+                    vessel_id=row["vessel_id"],
+                    last_timestamp=None,
+                    **{**x, "timestamp": s_to_datetime(x["timestamp"])},
+                )
+                for x in row["events"]
+            ]
             for row in carried
-            for x in row["events"]
         ]
-        if events and events[-1].event_type == "PORT_GAP_BEGIN":
-            events.pop()
-        return events
+        if blocks and blocks[-1] and blocks[-1][-1].event_type == "PORT_GAP_BEGIN":
+            blocks[-1].pop()
+        return blocks
+
+    def is_split(self, prev: VisitEvent, evt: VisitEvent, carried_row: dict[int, int]) -> bool:
+        """Returns whether the visit that `prev` is in ends before `evt`, because of distance.
+
+        `carried_row` maps the id of each event that comes from a carried visit to the index of
+        its row. Events of one row are already one visit, and pruning may have removed the
+        events that kept each step between them short, so they are never split.
+        """
+        row = carried_row.get(id(prev))
+        if row is not None and row == carried_row.get(id(evt)):
+            return False
+        return self.has_large_interseg_dist(prev, evt)
 
     def create_port_visits(
         self,
@@ -188,8 +202,12 @@ class CreatePortVisits(beam.PTransform):
         grouping_id, events = tagged_events
         if not len(events):
             return
+        carried_row = {}
         if carried is not None:
-            events = self.resume_events(carried) + list(events)
+            blocks = self.resume_events(carried)
+            for i, block in enumerate(blocks):
+                carried_row.update({id(x): i for x in block})
+            events = [x for block in blocks for x in block] + list(events)
         id_ = events[0].ssvid, events[0].vessel_id
         # Sort events by timestamp, and also so that enter, stop, start,
         # exit are in the correct order.
@@ -199,9 +217,9 @@ class CreatePortVisits(beam.PTransform):
 
         visit_events = []
         for i, evt in enumerate(ordered_events):
-            has_large_gap = (
-                self.has_large_interseg_dist(visit_events[-1], evt) if visit_events else False
-            )
+            has_large_gap = False
+            if visit_events:
+                has_large_gap = self.is_split(visit_events[-1], evt, carried_row)
             if evt.event_type in "PORT_ENTRY" or has_large_gap:
                 yield from self.possibly_yield_visit(id_, visit_events)
                 visit_events = []
