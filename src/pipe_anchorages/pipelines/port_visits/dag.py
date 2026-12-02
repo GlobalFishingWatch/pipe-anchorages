@@ -1,6 +1,6 @@
 import datetime
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import apache_beam as beam
 from apache_beam.pvalue import PCollection
@@ -63,15 +63,9 @@ class ResumablePortVisitsDag(Dag):
             read_from_bigquery_kwargs={"bigquery_job_labels": self.config.labels},
         )
 
-    def read_state(self, pipeline: beam.Pipeline) -> Optional[PCollection]:
-        """Returns the state rows of the day before the date range, keyed by vessel.
-
-        None if the run is not incremental.
-        """
+    def read_state(self, pipeline: beam.Pipeline) -> PCollection:
+        """Returns the state rows of the day before the date range, keyed by vessel."""
         config = self.config
-        if not config.incremental:
-            return None
-
         query = PortVisitsStateQuery(
             source_state=config.in_state_table,
             day=config.start_date - datetime.timedelta(days=1),
@@ -105,16 +99,16 @@ class ResumablePortVisitsDag(Dag):
             )
         )
 
-        state = self.read_state(pipeline)
-        if state is None:
+        if config.incremental:
+            state = self.read_state(pipeline)
+            grouped = {"records": records, "state": state} | "GroupVessels" >> beam.CoGroupByKey()
+        else:
             # No state to join: keep the records where they are, so that this fuses with the
             # unshrink. Joining them with an empty state would shuffle each vessel's whole
             # history a second time, as one element.
             grouped = records | "NoState" >> beam.Map(
                 lambda element: (element[0], {"records": [element[1]], "state": []})
             )
-        else:
-            grouped = {"records": records, "state": state} | "GroupVessels" >> beam.CoGroupByKey()
 
         vessels = (
             grouped
