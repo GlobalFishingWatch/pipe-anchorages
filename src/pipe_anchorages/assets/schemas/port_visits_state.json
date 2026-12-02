@@ -36,21 +36,29 @@
         "description": "Segment of the vessel's last record"
     },
     {
-        "name": "active_port_s2id",
+        "name": "active_port",
         "mode": "NULLABLE",
-        "type": "STRING",
-        "description": "S2 ID of the last anchorage the vessel was in port at, which locates its events. NULL if it never was"
-    },
-    {
-        "name": "active_port_lat",
-        "mode": "NULLABLE",
-        "type": "FLOAT",
-        "description": "Latitude of that anchorage"
-    },
-    {
-        "name": "active_port_lon",
-        "mode": "NULLABLE",
-        "type": "FLOAT",
-        "description": "Longitude of that anchorage"
+        "type": "RECORD",
+        "description": "Last anchorage the vessel was in port at, which locates its events. NULL if it never was",
+        "fields": [
+            {
+                "name": "s2id",
+                "mode": "REQUIRED",
+                "type": "STRING",
+                "description": "S2 ID of the anchorage"
+            },
+            {
+                "name": "lat",
+                "mode": "REQUIRED",
+                "type": "FLOAT",
+                "description": "Latitude of the anchorage"
+            },
+            {
+                "name": "lon",
+                "mode": "REQUIRED",
+                "type": "FLOAT",
+                "description": "Longitude of the anchorage"
+            }
+        ]
     }
 ]

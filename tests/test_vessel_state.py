@@ -37,8 +37,14 @@ def test_a_state_survives_the_row_it_is_stored_in():
 def test_a_vessel_that_was_never_in_port_has_no_active_port():
     row = state_of("AT_SEA", active_port=None).to_row(DAY)
 
-    assert row["active_port_s2id"] is None
+    assert row["active_port"] is None
     assert VesselState.from_row(row)[0].active_port is None
+
+
+def test_the_active_port_is_stored_as_a_record():
+    row = state_of().to_row(DAY)
+
+    assert row["active_port"] == {"s2id": "a1", "lat": -34.6, "lon": -58.4}
 
 
 def test_the_row_has_the_vessel_the_day_and_the_open_visits():
@@ -56,7 +62,7 @@ def test_the_row_has_only_what_the_walk_needs_of_the_last_record_and_the_port():
 
     assert set(row) == {
         "ssvid", "vessel_id", "as_of_date", "last_state", "last_timestamp", "last_seg_id",
-        "active_port_s2id", "active_port_lat", "active_port_lon", "open_visits",
+        "active_port", "open_visits",
     }
 
 

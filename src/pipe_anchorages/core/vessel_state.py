@@ -30,9 +30,9 @@ class PortLocation(NamedTuple):
     from either.
     """
 
-    port_s2id: Optional[str]
-    port_lat: Optional[float]
-    port_lon: Optional[float]
+    port_s2id: str
+    port_lat: float
+    port_lon: float
 
     @classmethod
     def of(cls, record: Any) -> "PortLocation":
@@ -89,7 +89,13 @@ class VesselState(NamedTuple):
                 The vessel's visits that its next run continues, as rows of the port visits
                 table (see `ResumeVessel.open_visits`). Empty if there are none.
         """
-        port = self.active_port or PortLocation(None, None, None)
+        active_port = None
+        if self.active_port is not None:
+            active_port = {
+                "s2id": self.active_port.port_s2id,
+                "lat": self.active_port.port_lat,
+                "lon": self.active_port.port_lon,
+            }
         return {
             "ssvid": self.ssvid,
             "vessel_id": self.vessel_id,
@@ -97,9 +103,7 @@ class VesselState(NamedTuple):
             "last_state": self.last_state,
             "last_timestamp": _datetime_to_s(self.last_timestamp),
             "last_seg_id": self.last_seg_id,
-            "active_port_s2id": port.port_s2id,
-            "active_port_lat": port.port_lat,
-            "active_port_lon": port.port_lon,
+            "active_port": active_port,
             "open_visits": open_visits or [],
         }
 
@@ -107,10 +111,9 @@ class VesselState(NamedTuple):
     def from_row(cls, row: dict[str, Any]) -> tuple["VesselState", list[dict[str, Any]]]:
         """Returns the state and the open visits of a row of the state table."""
         active_port = None
-        if row["active_port_s2id"] is not None:
-            active_port = PortLocation(
-                row["active_port_s2id"], row["active_port_lat"], row["active_port_lon"]
-            )
+        if row["active_port"] is not None:
+            port = row["active_port"]
+            active_port = PortLocation(port["s2id"], port["lat"], port["lon"])
         state = cls(
             last_state=row["last_state"],
             ssvid=row["ssvid"],
