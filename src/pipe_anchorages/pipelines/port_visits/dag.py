@@ -105,15 +105,19 @@ class ResumablePortVisitsDag(Dag):
             )
         )
 
-        inputs = {"records": records}
         state = self.read_state(pipeline)
         if state is None:
-            state = pipeline | "NoState" >> beam.Create([])
-        inputs["state"] = state
+            # No state to join: keep the records where they are, so that this fuses with the
+            # unshrink. Joining them with an empty state would shuffle each vessel's whole
+            # history a second time, as one element.
+            grouped = records | "NoState" >> beam.Map(
+                lambda element: (element[0], {"records": [element[1]], "state": []})
+            )
+        else:
+            grouped = {"records": records, "state": state} | "GroupVessels" >> beam.CoGroupByKey()
 
         vessels = (
-            inputs
-            | "GroupVessels" >> beam.CoGroupByKey()
+            grouped
             | "ResumeVessels"
             >> beam.ParDo(
                 ResumeVessel(
