@@ -65,10 +65,9 @@ class ResumablePortVisitsDag(Dag):
 
     def read_state(self, pipeline: beam.Pipeline) -> PCollection:
         """Returns the state rows of the day before the date range, keyed by vessel."""
-        config = self.config
         query = PortVisitsStateQuery(
-            source_state=config.in_state_table,
-            day=config.start_date - datetime.timedelta(days=1),
+            source_state=self.config.in_state_table,
+            day=self.config.start_date - datetime.timedelta(days=1),
         )
         return (
             pipeline
