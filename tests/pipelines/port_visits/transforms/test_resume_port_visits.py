@@ -61,7 +61,9 @@ def create_events(end_minutes, min_gap_minutes=60):
 
 def rows_of(events, carried=None):
     """The output table rows of a vessel's events, given the rows that they continue."""
-    visits = CreatePortVisits(60.0).create_port_visits((VESSEL, events), carried)
+    visits = CreatePortVisits(60.0, keep_gap_tail=True).create_port_visits(
+        (VESSEL, events), carried
+    )
     return [visit_to_msg(x) for x in visits]
 
 
@@ -113,7 +115,7 @@ def test_a_visit_of_more_events_than_a_row_keeps_is_resumed_as_when_built_at_onc
     rows = one_range(records, END_OF_LONG_VISIT)
 
     assert len(rows) == 1
-    assert len(rows[0]["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS
+    assert len(ResumeVessel.for_output(rows[0])["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS
     assert by_visit_id(two_ranges(records, split, END_OF_LONG_VISIT)) == rows
 
 
@@ -160,3 +162,31 @@ def test_the_end_of_a_range_that_splits_a_visit_keeps_the_visit_before_as_open()
         ["PORT_GAP_BEGIN"],
     ]
     assert ResumeVessel.open_visits(visits) == visits
+
+
+def test_a_long_visit_split_from_the_vessel_next_records_is_resumed_as_when_built_at_once():
+    # The first range ends in the long visit, with the PORT_GAP_BEGIN that ends a range. The
+    # vessel's next record is at a far port, so the visit stays as it was, without that event.
+    far = dict(port_lat=record(0, **IN_PORT).port_lat + 10.0)
+    records = one_long_visit() + [
+        record(3000, **IN_PORT, seg_id="seg-2", is_possible_gap_end=True)._replace(**far)
+    ]
+    full = by_visit_id(one_range(records, END_OF_LONG_VISIT))
+
+    assert len(ResumeVessel.for_output(full[0])["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS
+    assert by_visit_id(two_ranges(records, len(records) - 1, END_OF_LONG_VISIT)) == full
+
+
+def test_the_visits_written_have_the_events_that_a_run_without_state_gives():
+    # The state keeps one more event of a long visit that ends a range in a PORT_GAP_BEGIN, but
+    # the table of visits keeps the same events as ever.
+    records = one_long_visit()
+    creator = create_events(END_OF_LONG_VISIT)
+    events, state = creator.walk(records)
+    events += list(creator.trailing_gap_begin(state))
+    (state_row,) = rows_of(events)
+    visits = CreatePortVisits(60.0).create_port_visits((VESSEL, events))
+    (table_row,) = [visit_to_msg(x) for x in visits]
+
+    assert len(state_row["events"]) == CreatePortVisits.MAX_EMITTED_EVENTS + 1
+    assert ResumeVessel.for_output(state_row) == table_row

@@ -38,9 +38,21 @@ class CreatePortVisits(beam.PTransform):
 
     MAX_EMITTED_EVENTS = 200
 
-    def __init__(self, max_interseg_dist_nm: float) -> None:
+    def __init__(self, max_interseg_dist_nm: float, keep_gap_tail: bool = False) -> None:
+        """Initializes the transform.
+
+        Args:
+            max_interseg_dist_nm:
+                Distance between the anchorages of consecutive events on different segments
+                above which a visit is split.
+
+            keep_gap_tail:
+                Whether a visit that ends in a PORT_GAP_BEGIN keeps one more event at its end
+                (see `prune_events`). A run that can be resumed needs it.
+        """
         super().__init__()
         self.max_interseg_dist_nm = max_interseg_dist_nm
+        self.keep_gap_tail = keep_gap_tail
 
     def compute_confidence(self, events: list[VisitEvent]) -> int:
         """Returns how confident we are that `events` are a real visit, from 1 to 4.
@@ -66,10 +78,18 @@ class CreatePortVisits(beam.PTransform):
         raise ValueError(f"`events` missing expected event types. Has {set(event_types)}")
 
     def prune_events(self, events: list[VisitEvent]) -> list[VisitEvent]:
-        """Keeps the first and last MAX_EMITTED_EVENTS / 2 events of a visit with more."""
+        """Keeps the first and last MAX_EMITTED_EVENTS / 2 events of a visit with more.
+
+        With `keep_gap_tail`, a visit that ends in a PORT_GAP_BEGIN keeps one more event at its
+        end. That one is only there because the range ended: whoever resumes the visit drops
+        it, and would be left with an event less than a run over all the events keeps.
+        """
         if len(events) > self.MAX_EMITTED_EVENTS:
             n = self.MAX_EMITTED_EVENTS // 2
-            events = events[:n] + events[-n:]
+            tail = n
+            if self.keep_gap_tail and events[-1].event_type == "PORT_GAP_BEGIN":
+                tail += 1
+            events = events[:n] + events[-tail:]
         return events
 
     def create_visit(self, id_: tuple, visit_events: list[VisitEvent]) -> PortVisit:

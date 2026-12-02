@@ -19,6 +19,11 @@ class ResumeVessel(beam.DoFn):
     visits in the state, if any, are continued by the first visits emitted, and emitted again
     as they were if the vessel has no new events.
 
+    The one exception is a vessel with records of several segments at the same instant. Which
+    one is kept (see `CreateInOutEvents._one_record_per_instant`) depends on how many records
+    each segment has in the records the run walks, so a run over a range of days can keep a
+    different one than a run over all of them.
+
     The state is the vessel's one at the end of the last day of the range, so a vessel with no
     records in it, but a state, gets its state again.
     """
@@ -39,7 +44,21 @@ class ResumeVessel(beam.DoFn):
 
     def setup(self) -> None:
         self.in_out_events = CreateInOutEvents(**self.in_out_events_args)
-        self.port_visits = CreatePortVisits(self.max_inter_seg_dist_nm)
+        self.port_visits = CreatePortVisits(self.max_inter_seg_dist_nm, keep_gap_tail=True)
+
+    @staticmethod
+    def for_output(visit: dict[str, Any]) -> dict[str, Any]:
+        """Returns the visit as the port visits table keeps it.
+
+        The visits the state keeps may have one event more than that (see
+        `CreatePortVisits.prune_events`).
+        """
+        events = visit["events"]
+        if len(events) <= CreatePortVisits.MAX_EMITTED_EVENTS:
+            return visit
+
+        n = CreatePortVisits.MAX_EMITTED_EVENTS // 2
+        return {**visit, "events": events[:n] + events[-n:]}
 
     @staticmethod
     def open_visits(visits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -88,7 +107,7 @@ class ResumeVessel(beam.DoFn):
             visits = carried
 
         for visit in visits:
-            yield beam.pvalue.TaggedOutput(self.TAG_VISITS, visit)
+            yield beam.pvalue.TaggedOutput(self.TAG_VISITS, self.for_output(visit))
 
         if state is not None:
             yield beam.pvalue.TaggedOutput(
