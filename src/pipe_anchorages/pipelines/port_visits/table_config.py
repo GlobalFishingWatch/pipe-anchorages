@@ -60,7 +60,9 @@ its date range, instead of reading all the port state transitions again.
 STATE_CAVEATS = """\
 ⬖ A run writes the rows of all the vessels, the ones with no new records included, so
 that the next run only needs the rows of one day.
-⬖ Rows of days that no run will start from can be deleted.
+⬖ A run needs the rows of the day before its date range, so a range can only be rerun while
+those rows are still here. Rows older than the window of days that may be rerun can be
+deleted; reprocessing anything older takes a full rebuild.
 """
 
 
