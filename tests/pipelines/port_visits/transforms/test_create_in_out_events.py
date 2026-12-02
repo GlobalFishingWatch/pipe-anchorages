@@ -240,6 +240,7 @@ def test_min_gap_must_be_under_one_day():
 def _scenario():
     """A vessel's records covering every kind of event, one segment, no repeated timestamp."""
     between = dict(port_dist=3.5, speed=5.0)
+
     return [
         record(0, **AT_SEA),
         record(10, **IN_PORT),
@@ -262,6 +263,7 @@ def _resumed_events(records, split):
     creator = create()
     first, state = creator.walk(records[:split])
     second, state = creator.walk(records[split:], state)
+
     return first + second + list(creator.trailing_gap_begin(state))
 
 

@@ -14,12 +14,14 @@ def verify(monkeypatch, *answers):
 
     def fetch_scalar(bq_helper, labels, query):
         queries.append(query)
+
         return answers.pop(0)
 
     monkeypatch.setattr(hooks, "fetch_scalar", fetch_scalar)
     monkeypatch.setattr(hooks, "_bq_helper", lambda p, factory: None)
     hook = hooks.verify_prior_state_hook("state", "visits", DAY, labels={})
     hook(None)
+
     return queries
 
 

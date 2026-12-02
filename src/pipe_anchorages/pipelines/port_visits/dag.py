@@ -69,6 +69,7 @@ class ResumablePortVisitsDag(Dag):
             source_state=self.config.in_state_table,
             day=self.config.start_date - datetime.timedelta(days=1),
         )
+
         return (
             pipeline
             | self.read(query, "ReadState")
@@ -132,4 +133,5 @@ class ResumablePortVisitsDag(Dag):
         _ = vessels[ResumeVessel.TAG_STATE] | "WriteState" >> self.state_sink
 
         logger.info("Adding WriteVisits transform...")
+
         return vessels[ResumeVessel.TAG_VISITS] | "WriteVisits" >> self.visits_sink

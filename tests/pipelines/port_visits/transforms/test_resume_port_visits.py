@@ -45,6 +45,7 @@ def one_long_visit():
     for i in range(130):
         records.append(record(20 + 20 * i, **STOPPED))
         records.append(record(30 + 20 * i, **IN_PORT))
+
     return records
 
 
@@ -59,6 +60,7 @@ def one_drifting_visit():
         lat = record(0, **IN_PORT).port_lat + 0.05 * i
         records.append(record(20 + 20 * i, **STOPPED, seg_id=f"seg-{i}")._replace(port_lat=lat))
         records.append(record(30 + 20 * i, **IN_PORT, seg_id=f"seg-{i}")._replace(port_lat=lat))
+
     return records
 
 
@@ -78,12 +80,14 @@ def rows_of(events, carried=None):
     visits = CreatePortVisits(60.0, keep_gap_tail=True).create_port_visits(
         (VESSEL, events), carried
     )
+
     return [visit_to_msg(x) for x in visits]
 
 
 def one_range(records, end_minutes, min_gap_minutes=60):
     creator = create_events(end_minutes, min_gap_minutes)
     events, state = creator.walk(records)
+
     return rows_of(events + list(creator.trailing_gap_begin(state)))
 
 
@@ -148,6 +152,7 @@ def far_visit_records():
     the visit; the vessel's next record is at a1 again, which a range over both does not split.
     """
     far = dict(port_lat=record(0, **IN_PORT).port_lat + 10.0)
+
     return [
         record(0, **AT_SEA),
         record(10, **IN_PORT, seg_id="seg-1"),

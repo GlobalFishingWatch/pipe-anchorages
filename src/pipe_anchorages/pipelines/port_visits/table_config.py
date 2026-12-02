@@ -93,6 +93,7 @@ class PortVisitsStateTableConfig(TableConfig):
             "description": "Visits of the vessel that its next run continues, as visits rows.",
             "fields": schemas.get_schema("port_visits.json"),
         }
+
         return [*schemas.get_schema(self.schema_file), open_visits]
 
     def delete_query(self, start_date: date, end_date: Optional[date] = None) -> str:
@@ -104,4 +105,5 @@ class PortVisitsStateTableConfig(TableConfig):
         query = f"DELETE FROM `{self.table_id}` WHERE as_of_date >= '{start_date}'"
         if end_date is not None:
             query += f" AND as_of_date < '{end_date}'"
+
         return query

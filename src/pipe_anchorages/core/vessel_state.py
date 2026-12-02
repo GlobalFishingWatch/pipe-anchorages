@@ -11,6 +11,7 @@ def to_seconds(value: Any) -> float:
     """
     if isinstance(value, datetime.datetime):
         return _datetime_to_s(value)
+
     return value
 
 
@@ -20,6 +21,7 @@ def visit_from_row(visit: dict[str, Any]) -> dict[str, Any]:
     for name in ("start_timestamp", "end_timestamp"):
         visit[name] = to_seconds(visit[name])
     visit["events"] = [{**x, "timestamp": to_seconds(x["timestamp"])} for x in visit["events"]]
+
     return visit
 
 
@@ -96,6 +98,7 @@ class VesselState(NamedTuple):
                 "lat": self.active_port.port_lat,
                 "lon": self.active_port.port_lon,
             }
+
         return {
             "ssvid": self.ssvid,
             "vessel_id": self.vessel_id,
@@ -114,6 +117,7 @@ class VesselState(NamedTuple):
         if row["active_port"] is not None:
             port = row["active_port"]
             active_port = PortLocation(port["s2id"], port["lat"], port["lon"])
+
         state = cls(
             last_state=row["last_state"],
             ssvid=row["ssvid"],
@@ -124,4 +128,5 @@ class VesselState(NamedTuple):
             last_seg_id=row["last_seg_id"],
             active_port=active_port,
         )
+
         return state, [visit_from_row(x) for x in row["open_visits"]]

@@ -58,6 +58,7 @@ class ResumeVessel(beam.DoFn):
             return visit
 
         n = CreatePortVisits.MAX_EMITTED_EVENTS // 2
+
         return {**visit, "events": events[:n] + events[-n:]}
 
     @staticmethod

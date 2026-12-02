@@ -77,6 +77,7 @@ def state_row(records, end_minutes, as_of, state=None):
     creator = create_events(end_minutes, GAP)
     events, state = creator.walk(records, state)
     events += list(creator.trailing_gap_begin(state))
+
     return state.to_row(as_of, ResumeVessel.open_visits(rows_of(events)))
 
 
@@ -89,6 +90,7 @@ class CheckWritten(beam.PTransform):
 
     def expand(self, pcoll):
         assert_that(pcoll, equal_to(self.expected))
+
         return pcoll
 
 
@@ -107,12 +109,15 @@ def run_range(
         rows = transitions
         if "port_visits_state" in kwargs["query"]:
             rows = list(state_rows)
+
         return FakeReadFromBigQuery(elements=rows, **kwargs)
 
     def write_factory(**kwargs):
         if writes is not None:
             writes.append(kwargs)
+
         expected = {VISITS: expected_visits, STATE: expected_state}[kwargs["table"]]
+
         return CheckWritten(expected, **kwargs)
 
     config = dict(

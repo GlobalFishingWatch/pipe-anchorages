@@ -82,6 +82,7 @@ def verify_prior_state_hook(
         )
         if not has_history:
             logger.info(f"No port visits up to {day}: starting from an empty state.")
+
             return
 
         raise ValueError(

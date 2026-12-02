@@ -89,6 +89,7 @@ class CreatePortVisits(beam.PTransform):
             tail = n
             if self.keep_gap_tail and events[-1].event_type == "PORT_GAP_BEGIN":
                 tail += 1
+
             events = events[:n] + events[-tail:]
         return events
 
@@ -170,6 +171,7 @@ class CreatePortVisits(beam.PTransform):
         ]
         if blocks and blocks[-1] and blocks[-1][-1].event_type == "PORT_GAP_BEGIN":
             blocks[-1].pop()
+
         return blocks
 
     def is_split(self, prev: VisitEvent, evt: VisitEvent, carried_row: dict[int, int]) -> bool:
@@ -182,6 +184,7 @@ class CreatePortVisits(beam.PTransform):
         row = carried_row.get(id(prev))
         if row is not None and row == carried_row.get(id(evt)):
             return False
+
         return self.has_large_interseg_dist(prev, evt)
 
     def create_port_visits(
@@ -202,6 +205,7 @@ class CreatePortVisits(beam.PTransform):
         grouping_id, events = tagged_events
         if not len(events):
             return
+
         carried_row = {}
         if carried is not None:
             blocks = self.resume_events(carried)
