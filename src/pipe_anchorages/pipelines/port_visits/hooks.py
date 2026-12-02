@@ -110,8 +110,9 @@ def delete_port_visits_hook(
     and the run writes them again, ended later. Deleting them also makes rerunning the date
     range idempotent.
 
-    The table requires a filter on end_timestamp, so the deletion starts at the earliest end of
-    an open visit, or at start_date if there are none.
+    The table requires a filter on end_timestamp, so the query starts at the earliest end of
+    an open visit, or at start_date if there are none. That bound only limits the partitions
+    that are scanned: the visits that end before start_date are kept, except the open ones.
 
     Args:
         port_visits_table:
@@ -151,7 +152,10 @@ def delete_port_visits_hook(
         IFNULL(first_end, TIMESTAMP('{start_date}')), TIMESTAMP('{start_date}')
       )
       AND (
-        end_timestamp < TIMESTAMP('{end_date}')
+        (
+          end_timestamp >= TIMESTAMP('{start_date}')
+          AND end_timestamp < TIMESTAMP('{end_date}')
+        )
         OR visit_id IN (
           SELECT
             open_visit.visit_id
