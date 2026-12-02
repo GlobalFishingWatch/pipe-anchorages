@@ -1,37 +1,37 @@
 [
     {
         "name": "ssvid",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "STRING",
         "description": "`ssvid` of the vessel"
     },
     {
         "name": "vessel_id",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "STRING",
         "description": "`vessel_id` of the vessel"
     },
     {
         "name": "as_of_date",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "DATE",
         "description": "Last day whose port state transitions were walked to build this row"
     },
     {
         "name": "last_state",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "STRING",
         "description": "State of the vessel after its last record: AT_SEA, IN_PORT or STOPPED"
     },
     {
         "name": "last_timestamp",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "TIMESTAMP",
         "description": "Timestamp of the vessel's last record"
     },
     {
         "name": "last_seg_id",
-        "mode": "NULLABLE",
+        "mode": "REQUIRED",
         "type": "STRING",
         "description": "Segment of the vessel's last record"
     },
