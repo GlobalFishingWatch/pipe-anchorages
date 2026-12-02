@@ -1,4 +1,4 @@
-import datetime
+from datetime import UTC, date, datetime
 from typing import Any, NamedTuple, Optional
 
 from pipe_anchorages.core.namedtuples import _datetime_to_s
@@ -9,7 +9,7 @@ def to_seconds(value: Any) -> float:
 
     The rows written by a run have them as seconds, and the rows read back, as datetimes.
     """
-    if isinstance(value, datetime.datetime):
+    if isinstance(value, datetime):
         return _datetime_to_s(value)
 
     return value
@@ -72,13 +72,13 @@ class VesselState(NamedTuple):
     last_state: str
     ssvid: str
     vessel_id: str
-    last_timestamp: datetime.datetime
+    last_timestamp: datetime
     last_seg_id: str
     active_port: Optional[PortLocation]
 
     def to_row(
         self,
-        as_of_date: datetime.date,
+        as_of_date: date,
         open_visits: Optional[list[dict[str, Any]]] = None,
     ) -> dict[str, Any]:
         """Returns the row of the state table of the vessel at the end of `as_of_date`.
@@ -122,9 +122,7 @@ class VesselState(NamedTuple):
             last_state=row["last_state"],
             ssvid=row["ssvid"],
             vessel_id=row["vessel_id"],
-            last_timestamp=datetime.datetime.fromtimestamp(
-                to_seconds(row["last_timestamp"]), datetime.UTC
-            ),
+            last_timestamp=datetime.fromtimestamp(to_seconds(row["last_timestamp"]), UTC),
             last_seg_id=row["last_seg_id"],
             active_port=active_port,
         )
