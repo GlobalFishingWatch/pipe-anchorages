@@ -95,4 +95,3 @@ def test_the_port_of_a_record_is_its_anchorage():
         port_s2id, port_lat, port_lon = "a1", -34.6, -58.4
 
     assert PortLocation.of(Record()) == PORT
-    assert PortLocation.of(None) is None

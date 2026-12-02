@@ -167,13 +167,17 @@ class CreateInOutEvents(beam.PTransform, InOutEventsBase):
         if rcd is None:
             return events, state
 
+        active_port = None
+        if active_port_rcd is not None:
+            active_port = PortLocation.of(active_port_rcd)
+
         return events, VesselState(
             last_state=last_state,
             ssvid=rcd.ssvid,
             vessel_id=rcd.vessel_id,
             last_timestamp=rcd.timestamp,
             last_seg_id=rcd.seg_id,
-            active_port=PortLocation.of(active_port_rcd),
+            active_port=active_port,
         )
 
     def trailing_gap_begin(self, state: Optional[VesselState]) -> Iterator[VisitEvent]:

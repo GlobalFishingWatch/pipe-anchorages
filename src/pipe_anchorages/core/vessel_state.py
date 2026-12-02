@@ -35,10 +35,8 @@ class PortLocation(NamedTuple):
     port_lon: Optional[float]
 
     @classmethod
-    def of(cls, record: Any) -> Optional["PortLocation"]:
-        """Returns the anchorage of a record, or None if there is no record."""
-        if record is None:
-            return None
+    def of(cls, record: Any) -> "PortLocation":
+        """Returns the anchorage of a record."""
         return cls(record.port_s2id, record.port_lat, record.port_lon)
 
 
