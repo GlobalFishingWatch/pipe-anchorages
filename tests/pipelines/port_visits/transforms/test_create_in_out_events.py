@@ -235,3 +235,58 @@ def test_events_are_located_at_the_last_anchorage_the_vessel_was_in_port_at():
 def test_min_gap_must_be_under_one_day():
     with pytest.raises(AssertionError, match="min gap must be under one day"):
         create(min_gap_minutes=datetime.timedelta(days=1).total_seconds() / 60)
+
+
+def _scenario():
+    """A vessel's records covering every kind of event, one segment, no repeated timestamp."""
+    between = dict(port_dist=3.5, speed=5.0)
+
+    return [
+        record(0, **AT_SEA),
+        record(10, **IN_PORT),
+        record(20, **STOPPED),
+        record(30, **between),
+        record(40, **IN_PORT),
+        record(300, **IN_PORT, is_possible_gap_end=True),  # a gap of 260 minutes in port
+        record(310, **STOPPED),
+        record(320, **AT_SEA),
+        record(330, **AT_SEA),
+        record(340, **STOPPED),
+        record(350, **AT_SEA),
+        record(360, **IN_PORT),
+        record(370, **between),
+    ]
+
+
+def _resumed_events(records, split):
+    """Walks `records` in two calls, the second one from the state of the first."""
+    creator = create()
+    first, state = creator.walk(records[:split])
+    second, state = creator.walk(records[split:], state)
+
+    return first + second + list(creator.trailing_gap_begin(state))
+
+
+@pytest.mark.parametrize("split", range(len(_scenario()) + 1))
+def test_walking_in_two_calls_gives_the_events_of_walking_all_the_records_at_once(split):
+    records = _scenario()
+    _, expected = create().create_in_out_events(("vessel-1", records))
+
+    assert _resumed_events(records, split) == expected
+
+
+def test_a_vessel_resumed_inside_a_visit_does_not_enter_port_again():
+    creator = create()
+    first, state = creator.walk([record(0, **AT_SEA), record(10, **IN_PORT)])
+    second, _ = creator.walk([record(20, **IN_PORT), record(30, **AT_SEA)], state)
+
+    assert [e.event_type for e in first] == ["PORT_ENTRY"]
+    assert [e.event_type for e in second] == ["PORT_EXIT"]
+
+
+def test_walking_no_records_keeps_the_state():
+    creator = create()
+    _, state = creator.walk([record(0, **IN_PORT)])
+
+    assert creator.walk([], state) == ([], state)
+    assert creator.walk([]) == ([], None)

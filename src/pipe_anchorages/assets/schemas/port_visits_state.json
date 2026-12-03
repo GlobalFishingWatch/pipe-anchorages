@@ -1,0 +1,64 @@
+[
+    {
+        "name": "ssvid",
+        "mode": "REQUIRED",
+        "type": "STRING",
+        "description": "`ssvid` of the vessel"
+    },
+    {
+        "name": "vessel_id",
+        "mode": "REQUIRED",
+        "type": "STRING",
+        "description": "`vessel_id` of the vessel"
+    },
+    {
+        "name": "as_of_date",
+        "mode": "REQUIRED",
+        "type": "DATE",
+        "description": "Last day whose port state transitions were walked to build this row"
+    },
+    {
+        "name": "last_state",
+        "mode": "REQUIRED",
+        "type": "STRING",
+        "description": "State of the vessel after its last record: AT_SEA, IN_PORT or STOPPED"
+    },
+    {
+        "name": "last_timestamp",
+        "mode": "REQUIRED",
+        "type": "TIMESTAMP",
+        "description": "Timestamp of the vessel's last record"
+    },
+    {
+        "name": "last_seg_id",
+        "mode": "REQUIRED",
+        "type": "STRING",
+        "description": "Segment of the vessel's last record"
+    },
+    {
+        "name": "active_port",
+        "mode": "NULLABLE",
+        "type": "RECORD",
+        "description": "Last anchorage the vessel was in port at, which locates its events. NULL if it never was",
+        "fields": [
+            {
+                "name": "s2id",
+                "mode": "REQUIRED",
+                "type": "STRING",
+                "description": "S2 ID of the anchorage"
+            },
+            {
+                "name": "lat",
+                "mode": "REQUIRED",
+                "type": "FLOAT",
+                "description": "Latitude of the anchorage"
+            },
+            {
+                "name": "lon",
+                "mode": "REQUIRED",
+                "type": "FLOAT",
+                "description": "Longitude of the anchorage"
+            }
+        ]
+    }
+]

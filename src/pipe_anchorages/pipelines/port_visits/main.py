@@ -1,6 +1,4 @@
-import dataclasses
 import datetime
-from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Callable
 
@@ -8,41 +6,31 @@ import apache_beam as beam
 
 from gfw.common.beam.pipeline.base import Pipeline
 from gfw.common.beam.pipeline.dag import LinearDag
-from gfw.common.beam.pipeline.hooks import create_table_hook, update_table_hook
+from gfw.common.beam.pipeline.hooks import (
+    create_table_hook,
+    delete_events_hook,
+    update_table_hook,
+)
 from gfw.common.beam.transforms import ReadFromBigQuery, WriteToBigQueryWrapper
 from gfw.common.bigquery.helper import BigQueryHelper
 from gfw.common.datetime import datetime_from_date
-from gfw.common.query import Query
 
 from pipe_anchorages import common as cmn
+from pipe_anchorages.pipelines.port_visits.dag import ResumablePortVisitsDag
+from pipe_anchorages.pipelines.port_visits.hooks import (
+    delete_port_visits_hook,
+    verify_prior_state_hook,
+)
+from pipe_anchorages.pipelines.port_visits.queries import PortStateTransitionsQuery
 from pipe_anchorages.pipelines.port_visits.config import PortVisitsConfig
 from pipe_anchorages.pipelines.port_visits.table_config import (
+    PortVisitsStateTableConfig,
+    PortVisitsStateTableDescription,
     PortVisitsTableConfig,
     PortVisitsTableDescription,
 )
 from pipe_anchorages.pipelines.port_visits.transforms.core import DetectPortVisits
 from pipe_anchorages.version import __version__
-
-
-@dataclass
-class PortStateTransitionsQuery(Query):
-    """Port state transitions in [start_date, end_date), joined to each segment's
-    vessel_id, optionally excluding the segments `bad_segs` (a subquery) returns.
-
-    Its fields are the template's variables (see template_vars).
-    """
-
-    source_port_state_transitions: str
-    source_segment_info: str
-    start_date: datetime.date
-    end_date: datetime.date
-    bad_segs: str = None
-
-    template_filename = "port_state_transitions.sql.j2"
-
-    @property
-    def template_vars(self) -> dict:
-        return dataclasses.asdict(self)
 
 
 def run(
@@ -95,7 +83,121 @@ def run(
         ),
     )
 
-    dag = LinearDag(
+    labels = config.labels
+    pre_hooks = []
+    tables = [table_config]
+    if config.bq_out_port_visits_state is None:
+        if config.incremental:
+            raise ValueError("--incremental needs --bq-out-port-visits-state.")
+
+        dag = _linear_dag(
+            config, table_config, end_time, read_from_bigquery_factory, write_to_bigquery_factory
+        )
+    else:
+        # The first sink appends, as an incremental run only deletes what it writes again. A
+        # run over the whole history writes all the visits, so it truncates the table.
+        write_disposition = beam.io.BigQueryDisposition.WRITE_TRUNCATE
+        if config.incremental:
+            write_disposition = beam.io.BigQueryDisposition.WRITE_APPEND
+
+        state_table = PortVisitsStateTableConfig(
+            table_id=config.bq_out_port_visits_state,
+            description=PortVisitsStateTableDescription(
+                version=__version__,
+                relevant_params={
+                    "bq_in_port_state_transitions": config.bq_in_port_state_transitions,
+                    "bq_in_segment_info": config.bq_in_segment_info,
+                    "start_date": config.start_date,
+                    "end_date": config.end_date,
+                    "incremental": config.incremental,
+                },
+            ),
+        )
+        tables.append(state_table)
+        dag = ResumablePortVisitsDag(
+            config,
+            visits_sink=WriteToBigQueryWrapper(
+                table=table_config.table_id,
+                schema=table_config.schema,
+                write_to_bigquery_factory=write_to_bigquery_factory,
+                write_disposition=write_disposition,
+                create_disposition=beam.io.BigQueryDisposition.CREATE_NEVER,
+            ),
+            state_sink=WriteToBigQueryWrapper(
+                table=state_table.table_id,
+                schema=state_table.schema,
+                write_to_bigquery_factory=write_to_bigquery_factory,
+                write_disposition=beam.io.BigQueryDisposition.WRITE_APPEND,
+                create_disposition=beam.io.BigQueryDisposition.CREATE_NEVER,
+            ),
+            read_from_bigquery_factory=read_from_bigquery_factory,
+        )
+
+    # The tables are created first, as the checks read them (on the first run they do not exist).
+    # Then the checks run, and what the run writes again is deleted last, so a failed check
+    # deletes nothing.
+    pre_hooks = [
+        create_table_hook(table, labels=labels, bq_client_factory=bq_client_factory)
+        for table in tables
+    ]
+    if config.bq_out_port_visits_state is not None:
+        # A run writes the state of its last day only.
+        pre_hooks.append(
+            delete_events_hook(
+                state_table,
+                start_date=config.end_date - datetime.timedelta(days=1),
+                end_date=config.end_date,
+                labels=labels,
+                bq_client_factory=bq_client_factory,
+            )
+        )
+        if config.incremental:
+            pre_hooks.insert(
+                len(tables),
+                verify_prior_state_hook(
+                    config.in_state_table,
+                    config.bq_out_port_visits,
+                    config.start_date - datetime.timedelta(days=1),
+                    labels=labels,
+                    bq_client_factory=bq_client_factory,
+                ),
+            )
+            pre_hooks.append(
+                delete_port_visits_hook(
+                    config.bq_out_port_visits,
+                    config.in_state_table,
+                    config.start_date,
+                    config.end_date,
+                    labels=labels,
+                    bq_client_factory=bq_client_factory,
+                )
+            )
+
+    pipeline = Pipeline(
+        dag=dag,
+        pre_hooks=pre_hooks,
+        post_hooks=[
+            update_table_hook(table, labels=labels, bq_client_factory=bq_client_factory)
+            for table in tables
+        ],
+        unparsed_args=config.unknown_unparsed_args,
+        labels=labels,
+        **config.unknown_parsed_args,
+        **kwargs,
+    )
+
+    pipeline.run()
+
+
+def _linear_dag(
+    config: PortVisitsConfig,
+    table_config: PortVisitsTableConfig,
+    end_time: datetime.datetime,
+    read_from_bigquery_factory: Callable,
+    write_to_bigquery_factory: Callable,
+) -> LinearDag:
+    """Returns the DAG that rebuilds the port visits table from the whole date range."""
+    return LinearDag(
         sources=[
             ReadFromBigQuery.from_query(
                 PortStateTransitionsQuery(
@@ -129,23 +231,3 @@ def run(
             ),
         ),
     )
-
-    pipeline = Pipeline(
-        dag=dag,
-        pre_hooks=[
-            create_table_hook(
-                table_config, labels=config.labels, bq_client_factory=bq_client_factory
-            )
-        ],
-        post_hooks=[
-            update_table_hook(
-                table_config, labels=config.labels, bq_client_factory=bq_client_factory
-            )
-        ],
-        unparsed_args=config.unknown_unparsed_args,
-        labels=config.labels,
-        **config.unknown_parsed_args,
-        **kwargs,
-    )
-
-    pipeline.run()
