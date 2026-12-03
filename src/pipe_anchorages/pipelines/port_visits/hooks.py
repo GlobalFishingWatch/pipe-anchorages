@@ -7,7 +7,7 @@ transform: a transform should only carry the plain values it needs, never a BigQ
 
 import logging
 from datetime import date, timedelta
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from google.cloud import bigquery
 
@@ -25,7 +25,7 @@ def verify_prior_state_hook(
     day: date,
     *,
     labels: dict[str, str],
-    bq_client_factory: Optional[Callable[..., bigquery.Client]] = None,
+    bq_client_factory: Callable[..., bigquery.Client] = bigquery.Client,
 ) -> Callable[[Any], None]:
     """Returns a hook function that checks that the state before the date range can be read.
 
@@ -58,7 +58,9 @@ def verify_prior_state_hook(
     """
 
     def _hook(p: Any) -> None:
-        bq_helper = _bq_helper(p, bq_client_factory)
+        bq_helper = BigQueryHelper(
+            client_factory=bq_client_factory, project=p.cloud_options.project
+        )
         count = fetch_scalar(
             bq_helper,
             labels,
@@ -102,7 +104,7 @@ def delete_port_visits_hook(
     end_date: date,
     *,
     labels: dict[str, str],
-    bq_client_factory: Optional[Callable[..., bigquery.Client]] = None,
+    bq_client_factory: Callable[..., bigquery.Client] = bigquery.Client,
 ) -> Callable[[Any], None]:
     """Returns a hook function that deletes the visits an incremental run writes again.
 
@@ -168,22 +170,13 @@ def delete_port_visits_hook(
 
     def _hook(p: Any) -> None:
         logger.info(f"Deleting visits from '{port_visits_table}' from '{start_date}'...")
-        bq_helper = _bq_helper(p, bq_client_factory)
+        bq_helper = BigQueryHelper(
+            client_factory=bq_client_factory, project=p.cloud_options.project
+        )
         bq_helper.run_query(query, labels=labels)
         logger.info("Done.")
 
     return _hook
-
-
-def _bq_helper(
-    p: Any,
-    bq_client_factory: Optional[Callable[..., bigquery.Client]],
-) -> BigQueryHelper:
-    """Builds the helper that a hook uses, in the project the pipeline runs in."""
-    if bq_client_factory is None:
-        bq_client_factory = bigquery.Client
-
-    return BigQueryHelper(client_factory=bq_client_factory, project=p.cloud_options.project)
 
 
 def fetch_scalar(bq_helper: BigQueryHelper, labels: dict[str, str], query: str) -> Any:
