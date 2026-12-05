@@ -73,6 +73,7 @@ def run(
         schema=table_config.schema,
         description=table_config.description.render(),
         labels=config.labels,
+        update_table_metadata=True,
     )
     logger.info("Done.")
     logger.info("You can check the results in:")
