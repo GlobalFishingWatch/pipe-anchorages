@@ -39,7 +39,7 @@ requires-python = ">= 3.13"
 dependencies = [
   "apache-beam[gcp]~=2.78",
   "Fiona<2",
-  "gfw-common[bq,beam]~=0.25.0",
+  "gfw-common[bq,beam]~=0.28.0",
   "numpy~=2.0",
   "pyyaml~=6.0",
   "s2sphere~=0.2",
